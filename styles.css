@@ -12,6 +12,7 @@ html, body { min-height: 100%; }
 
 body {
   min-height: 667px;
+  padding: clamp(0px, calc((100vh - 667px) / 2), 225px) clamp(0px, calc((100vw - 1086px) / 2), 225px);
   font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
   color: var(--text);
   background: linear-gradient(180deg, #1c2536 0%, #141b29 100%);
