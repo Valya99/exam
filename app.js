@@ -98,12 +98,14 @@
     return { customers, leads, prospects };
   }
 
-  function niceStep(max) {
+  function niceStep(max, pxPerUnit) {
     const raw = max / 6;
-    if (raw <= 1) return 1;
-    const pow = Math.pow(10, Math.floor(Math.log10(raw)));
-    const candidates = [1, 2, 5, 10].map((m) => m * pow);
-    return candidates.reduce((a, b) => (Math.abs(b - raw) < Math.abs(a - raw) ? b : a));
+    const pow = Math.pow(10, Math.floor(Math.log10(Math.max(raw, 1))));
+    const candidates = [];
+    [0.1, 1, 10].forEach((k) => [1, 2, 5].forEach((m) => candidates.push(m * pow * k)));
+    const usable = candidates.filter((c) => c >= 1 && c * pxPerUnit >= 56).sort((a, b) => a - b);
+    if (!usable.length) return Math.max(1, Math.ceil(56 / pxPerUnit));
+    return usable.reduce((a, b) => (Math.abs(b - raw) < Math.abs(a - raw) ? b : a));
   }
 
   function el(name, attrs, text) {
@@ -115,12 +117,23 @@
 
   /* ---------- chart ---------- */
 
-  const CH = { left: 45, width: 436, top: 37, axisY: 355, bandTotal: 309, bandFirst: 40.75 };
+  let lastData = null;
 
   function renderChart(data) {
+    lastData = data;
     const svg = $('chart-svg');
     svg.textContent = '';
 
+    const box = $('chart');
+    const W = Math.max(240, box.clientWidth);
+    const H = Math.max(240, box.clientHeight);
+    const CH = { left: 44, top: 37, axisY: H - 51 };
+    CH.width = Math.max(120, W - CH.left - 38);
+    CH.bandTotal = CH.axisY - CH.top - 9;
+    CH.bandFirst = CH.top + 3.75;
+    svg.setAttribute('width', W);
+    svg.setAttribute('height', H);
+    svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
     const n = monthCount();
     const max = Math.max(1, Math.ceil(data.prospects - 1e-9));
     const x = (v) => CH.left + (v / max) * CH.width;
@@ -128,7 +141,7 @@
     const barH = Math.min(47, pitch * 0.91);
     const centerY = (i) => CH.bandFirst + pitch * (i + 0.5);
 
-    const step = niceStep(max);
+    const step = niceStep(max, CH.width / max);
     for (let v = 0; v <= max; v += step) {
       const px = x(v);
       svg.appendChild(el('line', { class: 'grid', x1: px, x2: px, y1: CH.top, y2: CH.axisY }));
@@ -158,7 +171,7 @@
       hit.addEventListener('mouseenter', () => showTooltip(i));
       hit.addEventListener('mouseleave', () => showTooltip(defaultActive()));
       svg.appendChild(hit);
-      rows.push({ vals, cy, midX: x(vals.prospects / 2) });
+      rows.push({ vals, cy, midX: x(vals.prospects / 2), width: W });
     }
 
     const title = el('text', { class: 'axis-title', x: 0, y: 0, transform: 'translate(29 ' + ((CH.top + CH.axisY) / 2 - 10) + ') rotate(-90)' }, t().months);
@@ -184,7 +197,8 @@
       '<div>' + t().leads + ': ' + r(row.vals.leads - 1e-9) + '</div>' +
       '<div>' + t().customers + ': ' + r(row.vals.customers - 1e-9) + '</div>';
     tip.hidden = false;
-    tip.style.left = (row.midX + 4 + 5) + 'px';
+    const left = Math.max(0, Math.min(row.midX + 6, row.width - tip.offsetWidth));
+    tip.style.left = left + 'px';
     tip.style.top = (row.cy - tip.offsetHeight / 2) + 'px';
   }
 
@@ -365,5 +379,10 @@
   }
 
   refresh(true);
+  if (window.ResizeObserver) {
+    new ResizeObserver(() => { if (lastData) renderChart(lastData); }).observe($('chart'));
+  } else {
+    window.addEventListener('resize', () => { if (lastData) renderChart(lastData); });
+  }
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => showTooltip(state.active));
 })();
